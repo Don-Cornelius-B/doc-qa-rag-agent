@@ -23,7 +23,7 @@ for n, question in enumerate(QUESTIONS, start=1):
     print(f"\n=== Q{n}: {question}")
     print(f"Confidence: {out['confidence']:.3f}")
     print(f"Answer:\n{out['answer']}")
-    print("Retrieved sources:")
+    print("Retrieved (not necessarily cited):")
     for s in out["sources"]:
         print(f"  - {s['file']}, p.{s['page']} ({s['subject']}, minilm={s['minilm_score']:.3f})")
     time.sleep(2)  # stay within free-tier rate limits

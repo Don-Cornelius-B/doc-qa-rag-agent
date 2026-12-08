@@ -30,7 +30,9 @@ _client = genai.Client(api_key=_API_KEY)
 SYSTEM_PROMPT = f"""You answer questions using ONLY the context passages provided.
 Rules:
 1. Use only information from the context passages. Do not use outside knowledge.
-2. Cite the passages you used in the form [filename, p.N], e.g. [UNIT 2_SYSTEM SECURITY.pdf, p.12].
+2. Cite the passages you used with one bracket per page, in the form [filename, p.N], e.g.
+   [UNIT 2_SYSTEM SECURITY.pdf, p.12] [UNIT 2_SYSTEM SECURITY.pdf, p.13].
+   Never merge several pages into one bracket.
 3. If the context does not contain the answer, reply exactly: "{NOT_FOUND}" and nothing else.
 4. For comparison questions, cover every item that was asked about, and say clearly which parts the context does not cover."""
 
@@ -47,9 +49,10 @@ def build_context(results):
     return "\n\n".join(blocks)
 
 
-def _call_gemini(prompt):
-    """Call Gemini; on a rate-limit (429) or overload (503) error wait briefly and retry, up to 3 times."""
-    config = types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0)
+def call_gemini(prompt, system=SYSTEM_PROMPT):
+    """Call Gemini (temperature 0). On a rate-limit (429) or overload (503) error,
+    wait briefly and retry, up to 3 times. Also used by the agent to rewrite queries."""
+    config = types.GenerateContentConfig(system_instruction=system, temperature=0)
     for attempt in range(MAX_RETRIES + 1):
         try:
             return _client.models.generate_content(model=MODEL, contents=prompt, config=config).text
@@ -64,11 +67,10 @@ def _call_gemini(prompt):
             raise RuntimeError(f"Gemini API error {e.code}: {e.message}") from e
 
 
-def answer_question(query, k=5):
-    """Retrieve k chunks, ask Gemini to answer from them, return answer + sources + confidence."""
-    results = retrieve(query, k)
+def build_and_generate(query, results):
+    """Answer `query` from chunks that were ALREADY retrieved (no retrieval here)."""
     prompt = f"Context passages:\n\n{build_context(results)}\n\nQuestion: {query}"
-    answer = _call_gemini(prompt)
+    answer = call_gemini(prompt)
     return {
         "answer": (answer or "").strip(),
         "sources": [
@@ -78,3 +80,8 @@ def answer_question(query, k=5):
         ],
         "confidence": retrieval_confidence(results),
     }
+
+
+def answer_question(query, k=5):
+    """Retrieve k chunks, then answer from them. Returns answer + sources + confidence."""
+    return build_and_generate(query, retrieve(query, k))
