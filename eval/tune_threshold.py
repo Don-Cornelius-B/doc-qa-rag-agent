@@ -1,9 +1,8 @@
-"""Tune the agent's confidence threshold (retrieval + query rewriting only; no answers).
+"""Check the agent's two thresholds (retrieval + query rewriting only; no answers).
 
-For every question we force up to 2 rewrites and keep the best confidence. That is
-exactly what the loop's decision depends on: it answers only if the best attempt
-reaches the threshold, and stopping early (first attempt already >= threshold)
-never changes that outcome.
+Each question goes through the real loop: rewrite only if the first confidence is
+below REWRITE_BELOW (max 2 rewrites, keep the best attempt). Then we report whether
+the best confidence is below DECLINE_BELOW (declined without calling the generator).
 
 Run from the project root:  python eval/tune_threshold.py
 """
@@ -14,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from agent import search_with_reformulation  # noqa: E402
+from agent import DECLINE_BELOW, REWRITE_BELOW, search_with_reformulation  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")  # safe printing on Windows consoles
 logging.getLogger("agent").setLevel(logging.WARNING)  # keep the table readable
@@ -45,25 +44,29 @@ OFF_TOPIC = [
 
 def run(title, questions):
     print(f"\n{title}")
-    print(f"{'first':>6} {'best':>6}  question -> final rewritten query")
-    bests = []
+    print(f"{'first':>6} {'best':>6} {'rewrite?':>9} {'declined?':>10}  question -> final query")
+    rows = []
     for q in questions:
-        # threshold=1.1 can never be reached, so the loop always uses both rewrites
-        best, attempts = search_with_reformulation(q, threshold=1.1, pause=2)
-        bests.append(best["confidence"])
-        print(f"{attempts[0]['confidence']:>6.3f} {best['confidence']:>6.3f}  {q} -> {attempts[-1]['query']}")
-        time.sleep(2)
-    return bests
+        best, attempts = search_with_reformulation(q, pause=2)
+        first, top = attempts[0]["confidence"], best["confidence"]
+        rewrote, declined = first < REWRITE_BELOW, top < DECLINE_BELOW
+        rows.append((q, top, declined))
+        print(f"{first:>6.3f} {top:>6.3f} {'yes' if rewrote else 'no':>9} {'yes' if declined else 'no':>10}  {q} -> {attempts[-1]['query']}")
+        if rewrote:
+            time.sleep(2)  # stay within free-tier rate limits
+    return rows
 
 
+print(f"REWRITE_BELOW={REWRITE_BELOW}  DECLINE_BELOW={DECLINE_BELOW}")
 in_doc = run("VAGUE IN-DOCUMENT QUESTIONS", VAGUE_IN_DOCUMENT)
 off = run("OFF-TOPIC QUESTIONS", OFF_TOPIC)
 
-high_off, low_in = max(off), min(in_doc)
-print(f"\nHighest off-topic best confidence:   {high_off:.3f}")
-print(f"Lowest in-document best confidence:  {low_in:.3f}")
-if low_in > high_off:
-    print("Groups overlap: NO")
-    print(f"Suggested threshold (midpoint): {(low_in + high_off) / 2:.3f}")
-else:
-    print("Groups overlap: YES - no threshold separates them perfectly; keep the default.")
+passed = [q for q, _, declined in off if not declined]
+wrong = [q for q, _, declined in in_doc if declined]
+print(f"\nOff-topic declined by confidence: {len(off) - len(passed)} of {len(off)}")
+print(f"Off-topic passed on to the generator: {len(passed)}")
+for q in passed:
+    print(f"  - {q}")
+print(f"In-document wrongly declined by confidence: {len(wrong)} of {len(in_doc)} (should be 0)")
+for q in wrong:
+    print(f"  - {q}")
