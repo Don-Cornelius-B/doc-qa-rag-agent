@@ -1,0 +1,10 @@
+PLAN.md
+.env
+venv/
+.venv/
+__pycache__/
+*.pyc
+# generated index files (rebuilt from the PDFs)
+*.faiss
+*.index
+data/chunks.json
