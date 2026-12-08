@@ -10,3 +10,4 @@ __pycache__/
 data/chunks.json
 data/*.pdf
 eval/agent_log.jsonl
+eval/results_raw.json
