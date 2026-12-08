@@ -1,6 +1,6 @@
 # Evaluation results
 
-Held-out set of 19 questions (16 in the documents, 3 not). Answer correctness is graded manually and not included here.
+Held-out set of 19 questions (16 in the documents, 3 not). Answer correctness was reviewed manually: 15/16 in-document answers correct in both modes (#9 refused). Not an automated metric.
 
 | metric | baseline (no loop) | agent loop |
 | --- | --- | --- |

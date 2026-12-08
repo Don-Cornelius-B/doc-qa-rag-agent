@@ -4,6 +4,28 @@ A command-line question-answering system over your own PDFs. It splits the docum
 
 > **The PDFs are not included.** The project was built and evaluated on a set of university course notes (information security and Android app development) that are not redistributed here. Put your own PDFs in `data/`.
 
+## Example
+
+```
+$ python ask.py "What is a DMZ?"
+
+Answer:
+A DMZ (Demilitarised Zone) is a separate network segment that holds public-facing servers (such as web, mail, and DNS servers) so that if one of them is compromised, an attacker still cannot reach the internal LAN [UNIT 2_SYSTEM SECURITY.pdf, p.12]. It is typically built using two firewalls or one firewall with three interfaces, arranged in the following structure: Internet → external firewall → DMZ → internal firewall → internal LAN [UNIT 2_SYSTEM SECURITY.pdf, p.12].
+
+Sources (retrieved passages):
+  - UNIT 2_SYSTEM SECURITY.pdf, p.12
+  - UNIT 1_SCSB3001_Information Security Analysis.pdf, p.19
+  - UNIT 1_SCSB3001_Information Security Analysis.pdf, p.30
+  - UNIT 2_SYSTEM SECURITY.pdf, p.21
+  - SCSB-3821-MAD-Unit-1.pdf, p.6
+
+Confidence: 0.470
+Rewritten: no
+Declined: no
+```
+
+Output from a real run on the course notes this was built on; your answers will depend on your own PDFs.
+
 ## Architecture
 
 ```mermaid
@@ -62,7 +84,7 @@ python ask.py --baseline "What is a DMZ?"    # no confidence check / rewriting
 
 ## Results
 
-Held-out evaluation, `eval/run_eval.py` → [`eval/results.md`](eval/results.md): **19 questions** (9 direct, 6 vague/paraphrased, 1 multi-part comparison, 3 not in the documents), written by hand against the course notes after the thresholds and prompts were fixed. Hit@k means a correct (file, page) appears in the top k retrieved chunks.
+Held-out evaluation, `eval/run_eval.py` → [`eval/results.md`](eval/results.md): **19 questions** (9 direct, 6 vague/paraphrased, 1 multi-part comparison, 3 not in the documents), written against the course notes after the thresholds and prompts were fixed. Hit@k means a correct (file, page) appears in the top k retrieved chunks.
 
 | metric | baseline (no loop) | agent loop |
 | --- | --- | --- |
@@ -73,10 +95,11 @@ Held-out evaluation, `eval/run_eval.py` → [`eval/results.md`](eval/results.md)
 | hit@3, multi-part questions (1) | 1/1 | 1/1 |
 | correct refusals (3 not-in-docs questions) | 3/3 | 3/3 |
 | in-document questions wrongly refused | 1/16 | 1/16 |
+| answers judged correct on manual review (16 in-document questions) | 15/16 | 15/16 |
 | questions rewritten by the loop | n/a | 5/19 |
 | extra Gemini calls vs baseline | n/a | +7 |
 
-The loop's measured effect is one extra retrieval hit at top 3 (14/16 to 15/16) on one vague question, at the cost of 7 extra Gemini calls. With 16 in-document questions that is a small sample, so read it as "the loop helped on one vague question and did no harm on this set", not as a percentage improvement. Answer correctness was graded by hand separately and is not part of this table.
+The loop's measured effect is one extra retrieval hit at top 3 (14/16 to 15/16) on one vague question, at the cost of 7 extra Gemini calls. With 16 in-document questions that is a small sample, so read it as "the loop helped on one vague question and did no harm on this set", not as a percentage improvement. Answer correctness was reviewed manually against the key facts for each question: 15 of the 16 in-document questions were answered correctly in both modes. The remaining one (#9, see Limitations) was refused in both modes. This is a manual review of a small set, not an automated metric.
 
 ## Design decisions
 
@@ -107,3 +130,5 @@ src/generate.py         grounded answer generation with Gemini
 src/agent.py            confidence check, query rewriting, decline logic
 eval/                   dev questions, threshold tuning, held-out evaluation
 ```
+
+License: MIT
