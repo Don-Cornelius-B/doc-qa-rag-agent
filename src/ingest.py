@@ -1,5 +1,8 @@
 """Ingestion: read PDFs -> extract text per page -> split into chunks -> save JSON.
 
+Chunks are page-bounded (never cross a page) with a maximum of about 190 words
+(250 tokens), so they fit in the ~256 word-piece limit of all-MiniLM-L6-v2.
+
 Run from the project root:  python src/ingest.py
 """
 import json
@@ -13,12 +16,15 @@ OUT_FILE = DATA_DIR / "chunks.json"
 
 # Chunk size is measured in "tokens". To keep this simple (and dependency-free)
 # I approximate tokens with whitespace-separated words: 1 token ~ 0.75 words.
-# 500 tokens -> ~375 words, 100 tokens overlap -> ~75 words.
+# 250 tokens -> ~187 words, 50 tokens overlap -> ~37 words.
 WORDS_PER_TOKEN = 0.75
-CHUNK_TOKENS = 500
-OVERLAP_TOKENS = 100
+CHUNK_TOKENS = 250
+OVERLAP_TOKENS = 50
 CHUNK_WORDS = int(CHUNK_TOKENS * WORDS_PER_TOKEN)
 OVERLAP_WORDS = int(OVERLAP_TOKENS * WORDS_PER_TOKEN)
+
+# Chunks shorter than this are title-only slides with no real content: drop them.
+MIN_WORDS = 15
 
 
 # "[page 3 of 20]" style markers (any case, flexible spacing)
@@ -59,13 +65,18 @@ def split_into_chunks(text):
 
 def ingest():
     all_chunks = []
+    dropped = 0
     for pdf_path in sorted(DATA_DIR.glob("*.pdf")):
         reader = PdfReader(pdf_path)
         for page_num, page in enumerate(reader.pages, start=1):
             text = clean_text(page.extract_text() or "")  # scanned pages give no text
             # Chunk each page separately so every chunk has one exact page number.
             for piece in split_into_chunks(text):
+                if len(piece.split()) < MIN_WORDS:
+                    dropped += 1
+                    continue
                 all_chunks.append({
+                    # id is assigned after filtering, so ids stay sequential
                     "id": len(all_chunks),
                     "source": pdf_path.name,
                     "subject": get_subject(pdf_path.name),
@@ -76,6 +87,8 @@ def ingest():
 
     OUT_FILE.write_text(json.dumps(all_chunks, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Saved {len(all_chunks)} chunks to {OUT_FILE}")
+    print(f"Dropped {dropped} chunks with fewer than {MIN_WORDS} words")
+    print(f"Longest chunk: {max(len(c['text'].split()) for c in all_chunks)} words")
 
 
 if __name__ == "__main__":
