@@ -32,14 +32,14 @@ PAGE_MARKER = re.compile(r"\[\s*page\s+\d+\s+of\s+\d+\s*\]", re.IGNORECASE)
 # a line containing nothing but a number, i.e. a printed page number
 PAGE_NUMBER_LINE = re.compile(r"^\s*\d+\s*$")
 # Private-use characters (U+E000-U+F8FF): bullet glyphs from the PDF font
-PRIVATE_USE = re.compile(r"[-]")
+PRIVATE_USE = re.compile(r"[\ue000-\uf8ff]")
 
 
 def clean_text(text):
     """Remove noise before chunking. Code/XML blocks are left as normal text."""
     text = PAGE_MARKER.sub("", text)
     text = PRIVATE_USE.sub(" ", text)  # each bullet glyph becomes one space
-    text = re.sub(r"[ 	]+", " ", text)  # collapse repeated spaces
+    text = re.sub(r"[ \t]+", " ", text)  # collapse repeated spaces
     lines = [ln for ln in text.splitlines() if not PAGE_NUMBER_LINE.match(ln)]
     return "\n".join(lines)
 
