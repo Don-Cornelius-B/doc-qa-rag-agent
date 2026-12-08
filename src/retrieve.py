@@ -109,11 +109,16 @@ def retrieve(query, k=3, mode=None):
     q = _embed_query(score_key, query)[0]
     _, index = _dense(score_key)
 
+    # Same idea with MiniLM, used for the confidence check (see below).
+    q_minilm = _embed_query("minilm", query)[0]
+    _, minilm_index = _dense("minilm")
+
     results = []
     for row in rows:
         chunk = _chunks[row]  # row i of the index = chunks[i]
         results.append({
             "score": float(np.dot(q, index.reconstruct(row))),
+            "minilm_score": float(np.dot(q_minilm, minilm_index.reconstruct(row))),
             "id": chunk["id"],
             "source": chunk["source"],
             "subject": chunk["subject"],
@@ -121,3 +126,14 @@ def retrieve(query, k=3, mode=None):
             "text": chunk["text"],
         })
     return results
+
+
+def retrieval_confidence(results):
+    """How sure are we that the documents contain the answer? Max MiniLM cosine.
+
+    Why MiniLM and not "score": bge cosine scores are compressed into a narrow
+    high band (off-topic questions score up to 0.58 while real hits can be as
+    low as 0.59), so a threshold on them can't tell the two apart. MiniLM
+    scores separate cleanly, so the confidence check uses them.
+    """
+    return max(r["minilm_score"] for r in results)

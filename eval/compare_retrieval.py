@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from dev_questions import DEV_QUESTIONS, OFF_TOPIC_QUESTIONS  # noqa: E402
-from retrieve import retrieve  # noqa: E402
+from retrieve import retrieve, retrieval_confidence  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")  # safe printing on Windows consoles
 
@@ -67,3 +67,11 @@ print(f"{'mode':<8} {'worldcup':>9} {'sourdough':>10} {'min in-doc':>11} {'gap':
 for mode, s in summary.items():
     gap = s["min_in"] - max(s["off"])
     print(f"{mode:<8} {s['off'][0]:>9.3f} {s['off'][1]:>10.3f} {s['min_in']:>11.3f} {gap:>7.3f}")
+
+# Confidence check used by the agent loop (hybrid ranking, max MiniLM cosine over top 3)
+print("\nretrieval_confidence (hybrid, top 3)")
+off = [retrieval_confidence(retrieve(q, k=3, mode="hybrid")) for q in OFF_TOPIC_QUESTIONS]
+inn = [retrieval_confidence(retrieve(q, k=3, mode="hybrid")) for q, _ in DEV_QUESTIONS]
+print(f"  off-topic: worldcup={off[0]:.3f}  sourdough={off[1]:.3f}  (max {max(off):.3f})")
+print(f"  lowest in-document: {min(inn):.3f}  (Q{inn.index(min(inn)) + 1})")
+print(f"  gap: {min(inn) - max(off):.3f}")
