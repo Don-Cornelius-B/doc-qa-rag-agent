@@ -3,6 +3,7 @@
 Run from the project root:  python src/ingest.py
 """
 import json
+import re
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -18,6 +19,28 @@ CHUNK_TOKENS = 500
 OVERLAP_TOKENS = 100
 CHUNK_WORDS = int(CHUNK_TOKENS * WORDS_PER_TOKEN)
 OVERLAP_WORDS = int(OVERLAP_TOKENS * WORDS_PER_TOKEN)
+
+
+# "[page 3 of 20]" style markers (any case, flexible spacing)
+PAGE_MARKER = re.compile(r"\[\s*page\s+\d+\s+of\s+\d+\s*\]", re.IGNORECASE)
+# a line containing nothing but a number, i.e. a printed page number
+PAGE_NUMBER_LINE = re.compile(r"^\s*\d+\s*$")
+
+
+def clean_text(text):
+    """Remove noise before chunking. Code/XML blocks are left as normal text."""
+    text = PAGE_MARKER.sub("", text)
+    lines = [ln for ln in text.splitlines() if not PAGE_NUMBER_LINE.match(ln)]
+    return "\n".join(lines)
+
+
+def get_subject(filename):
+    """Tag a file with its subject, based on the file name."""
+    if "MAD" in filename:
+        return "mobile-app-dev"
+    if filename.upper().startswith("UNIT"):
+        return "info-security"
+    return "unknown"
 
 
 def split_into_chunks(text):
@@ -39,12 +62,13 @@ def ingest():
     for pdf_path in sorted(DATA_DIR.glob("*.pdf")):
         reader = PdfReader(pdf_path)
         for page_num, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""  # scanned pages give no text
+            text = clean_text(page.extract_text() or "")  # scanned pages give no text
             # Chunk each page separately so every chunk has one exact page number.
             for piece in split_into_chunks(text):
                 all_chunks.append({
                     "id": len(all_chunks),
                     "source": pdf_path.name,
+                    "subject": get_subject(pdf_path.name),
                     "page": page_num,
                     "text": piece,
                 })

@@ -8,3 +8,4 @@ __pycache__/
 *.faiss
 *.index
 data/chunks.json
+data/*.pdf
